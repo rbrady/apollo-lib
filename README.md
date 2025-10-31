@@ -1,14 +1,15 @@
 # Apollo Library for Go
 
-A Go library that provides a clean, idiomatic interface for interacting with Apollo via the apollo-cli executable. This library follows a CQRS-inspired architecture with ports and adapters pattern.
+A Go library that provides a clean, idiomatic interface for interacting with Apollo via the apollo-cli executable. This library follows a CQRS-inspired architecture where **services are the entrypoints**.
 
 ## Features
 
-- **Type-safe Go API** for apollo-cli commands
-- **Clean architecture** with clear separation of concerns
-- **Easy to test** with mockable interfaces
-- **Extensible** - easily add support for new commands
-- **Future-ready** - designed to support direct API calls alongside CLI wrapper
+- **Simple API** - Services are directly constructable
+- **Type-safe** - Strongly typed Go API for apollo-cli commands
+- **Clean architecture** - Services → Handlers → Ports → Adapters
+- **Easy to test** - Services use dependency injection via ports
+- **Extensible** - Easily add support for new commands
+- **Future-ready** - Designed to support direct API calls alongside CLI wrapper
 
 ## Installation
 
@@ -38,11 +39,11 @@ import (
 func main() {
     ctx := context.Background()
 
-    // Create Apollo client - single entrypoint!
-    client := apollo.NewClient()
+    // Services are the entrypoint - create them directly
+    versionSvc := apollo.NewVersionService()
 
     // Use the service
-    version, err := client.Version.GetVersionString(ctx)
+    version, err := versionSvc.GetVersionString(ctx)
     if err != nil {
         log.Fatal(err)
     }
@@ -53,44 +54,45 @@ func main() {
 
 ## Architecture
 
-The library provides **services as entrypoints** through a simple Client API:
+**Services are entrypoints** following the CQRS-inspired architecture from [ARCHITECTURE.md](./ARCHITECTURE.md):
 
-```go
-client := apollo.NewClient()
-
-// All services available through the client
-client.Version      // Version operations
-client.Configure    // Configuration management
-client.Environment  // Environment operations
+```
+Services (public API - do wiring)
+    ↓
+Handlers (business logic when complex) [optional]
+    ↓
+Ports (interfaces)
+    ↓
+Adapters (infrastructure)
 ```
 
-Internally, it follows a **CQRS-inspired architecture** with **ports and adapters pattern**, but this is completely hidden from library users. See [ARCHITECTURE.md](./ARCHITECTURE.md) for detailed architectural guidelines.
+Users create services directly. Services hide infrastructure wiring. When business logic is simple (< ~50 LOC), it stays in the service method. When complex, it's promoted to a Handler.
 
 ## Available Services
 
-### Phase 1 (Current) - Foundation
-
-#### Version Service
+### Version Service
 
 Get apollo-cli version information:
 
 ```go
-client := apollo.NewClient()
+// Create service
+versionSvc := apollo.NewVersionService()
 
 // Get full version info
-info, err := client.Version.GetVersion(ctx)
+info, err := versionSvc.GetVersion(ctx)
 fmt.Printf("Version: %s\n", info.Version)
 
 // Or just the version string
-version, err := client.Version.GetVersionString(ctx)
+version, err := versionSvc.GetVersionString(ctx)
 ```
 
-#### Configure Service
+### Configure Service
 
 Manage Apollo CLI configuration:
 
 ```go
-client := apollo.NewClient()
+// Create service
+configureSvc := apollo.NewConfigureService()
 
 // Configure with client credentials
 req := apollo.ConfigureRequest{
@@ -98,30 +100,31 @@ req := apollo.ConfigureRequest{
     ClientID:     "your-client-id",
     ClientSecret: "your-client-secret",
 }
-err := client.Configure.Configure(ctx, req)
+err := configureSvc.Configure(ctx, req)
 
 // Get current configuration
-config, err := client.Configure.GetConfig(ctx)
+config, err := configureSvc.GetConfig(ctx)
 
 // Update just the URL
-err = client.Configure.UpdateURL(ctx, "https://new-apollo.example.com")
+err = configureSvc.UpdateURL(ctx, "https://new-apollo.example.com")
 
 // Update token
-err = client.Configure.UpdateToken(ctx, "new-token")
+err = configureSvc.UpdateToken(ctx, "new-token")
 ```
 
-#### Environment Service
+### Environment Service
 
 Manage Apollo environments:
 
 ```go
-client := apollo.NewClient()
+// Create service
+envSvc := apollo.NewEnvironmentService()
 
 // List environments in a space
-envs, err := client.Environment.ListEnvironments(ctx, "space-123")
+envs, err := envSvc.ListEnvironments(ctx, "space-123")
 
 // Get a specific environment
-env, err := client.Environment.GetEnvironment(ctx, "env-456")
+env, err := envSvc.GetEnvironment(ctx, "env-456")
 
 // Create a new environment
 req := apollo.CreateEnvironmentRequest{
@@ -129,37 +132,63 @@ req := apollo.CreateEnvironmentRequest{
     Description: "Production environment",
     SpaceID:     "space-123",
 }
-env, err := client.Environment.CreateEnvironment(ctx, req)
+env, err := envSvc.CreateEnvironment(ctx, req)
 
 // Delete an environment
-err = client.Environment.DeleteEnvironment(ctx, "env-456")
+err = envSvc.DeleteEnvironment(ctx, "env-456")
 ```
 
-### Passing Options
+## Service Options
 
-All service methods support passing additional execution options to override defaults:
+Services can be configured during construction:
 
 ```go
-client := apollo.NewClient()
+// Use custom apollo-cli binary path
+versionSvc := apollo.NewVersionService(
+    apollo.WithCLIPath("/custom/path/to/apollo-cli"),
+)
 
-// Use custom Apollo URL for a specific call
-envs, err := client.Environment.ListEnvironments(ctx, "space-123",
+// Use custom config file location
+configureSvc := apollo.NewConfigureService(
+    apollo.WithConfigPath("/custom/config.json"),
+)
+
+// Combine multiple options
+envSvc := apollo.NewEnvironmentService(
+    apollo.WithCLIPath("/usr/local/bin/apollo-cli"),
+    apollo.WithConfigPath("~/.my-apollo-config.json"),
+)
+```
+
+Available service options:
+- `apollo.WithCLIPath(path)` - Set custom apollo-cli binary path
+- `apollo.WithConfigPath(path)` - Set custom config file path
+
+## Execute Options
+
+Service methods support passing execution options to override defaults per-call:
+
+```go
+envSvc := apollo.NewEnvironmentService()
+
+// Use custom Apollo URL for this specific call
+envs, err := envSvc.ListEnvironments(ctx, "space-123",
     apollo.WithApolloURL("https://custom-apollo.com"),
     apollo.WithDebug(true),
 )
 
 // Use a different token
-env, err := client.Environment.GetEnvironment(ctx, "env-456",
+env, err := envSvc.GetEnvironment(ctx, "env-456",
     apollo.WithToken("custom-token"),
 )
 
 // Skip TLS verification
-envs, err := client.Environment.ListEnvironments(ctx, "space-123",
+envs, err := envSvc.ListEnvironments(ctx, "space-123",
     apollo.WithInsecureSkipVerify(true),
 )
 ```
 
-Available options:
+Available execute options:
 - `apollo.WithApolloURL(url)` - Set Apollo base URL
 - `apollo.WithToken(token)` - Set bearer token
 - `apollo.WithClientID(id)` - Set client ID
@@ -173,26 +202,62 @@ Available options:
 - `apollo.WithHTTPTimeout(minutes)` - Set HTTP timeout
 - `apollo.WithQuiet(bool)` - Suppress log output
 
-### Client Options
-
-You can customize the client during initialization:
+## Complete Example
 
 ```go
-// Use a custom apollo-cli binary path
-client := apollo.NewClient(
-    apollo.WithCLIPath("/custom/path/to/apollo-cli"),
+package main
+
+import (
+    "context"
+    "fmt"
+    "log"
+
+    "github.com/grafana/apollo-lib"
 )
 
-// Use a custom config file location
-client := apollo.NewClient(
-    apollo.WithConfigPath("/custom/config.json"),
-)
+func main() {
+    ctx := context.Background()
 
-// Combine multiple options
-client := apollo.NewClient(
-    apollo.WithCLIPath("/usr/local/bin/apollo-cli"),
-    apollo.WithConfigPath("~/.my-apollo-config.json"),
-)
+    // Create services - they do their own wiring
+    configureSvc := apollo.NewConfigureService()
+    envSvc := apollo.NewEnvironmentService()
+
+    // Configure Apollo
+    err := configureSvc.Configure(ctx, apollo.ConfigureRequest{
+        ApolloURL:    "https://apollo.example.com",
+        ClientID:     "client-id",
+        ClientSecret: "client-secret",
+    })
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    // List environments
+    envs, err := envSvc.ListEnvironments(ctx, "space-123")
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    fmt.Printf("Found %d environments\n", len(envs))
+    for _, env := range envs {
+        fmt.Printf("- %s (%s)\n", env.Name, env.ID)
+    }
+
+    // Create a new environment with execute options
+    newEnv, err := envSvc.CreateEnvironment(ctx,
+        apollo.CreateEnvironmentRequest{
+            Name:        "staging",
+            Description: "Staging environment",
+            SpaceID:     "space-123",
+        },
+        apollo.WithDebug(true),
+    )
+    if err != nil {
+        log.Fatal(err)
+    }
+
+    fmt.Printf("Created environment: %s\n", newEnv.ID)
+}
 ```
 
 ## Testing
@@ -233,59 +298,51 @@ go run ./cmd/example/
 
 ## Development Roadmap
 
-See [plan.md](./plan.md) for the complete implementation roadmap.
+### Current (Phase 1)
 
-### Coming Soon
+- ✅ Version Service
+- ✅ Configure Service
+- ✅ Environment Service
 
-**Phase 2** - Core Services:
+### Next If We Continue (Phase 2)
+
 - Product Service
 - Product Release Service
 - Bundle Service
 - Module Service
 
-**Phase 3** - Additional Services:
+### Future (Phase 3+)
+
 - Registry Service
 - ACR Service
 - Release Channel Service
 - Pipeline Service
 - Entity Service
+- Direct API client (bypass CLI)
 
-**Phase 5** - Direct API Integration:
-- API client adapter (bypass CLI)
-- Hybrid mode (CLI + API)
-- Token management
-- Retry/circuit breaker middleware
+## Error Handling
+
+The library provides standard error handling:
+
+```go
+env, err := envSvc.GetEnvironment(ctx, "env-123")
+if err != nil {
+    // Handle error
+    log.Printf("Failed to get environment: %v", err)
+}
+```
+
+Custom error types are available for specific error handling needs (see `pkg/errors/`).
 
 ## Contributing
 
 1. Review [ARCHITECTURE.md](./ARCHITECTURE.md) for architectural guidelines
 2. Follow the existing patterns:
-   - Start with service methods
-   - Promote to handlers when methods exceed ~50 LOC
-   - Add comprehensive tests
+   - **Services are entrypoints** - Users create services directly
+   - Services do their own wiring (hide infrastructure in constructor)
+   - Keep service methods small (< ~50 LOC)
+   - Promote to handlers when methods grow complex
    - Use ports for dependencies
-
-## Error Handling
-
-The library provides custom error types in `pkg/errors/`:
-
-```go
-import "github.com/grafana/apollo-lib/pkg/errors"
-
-// Standard errors
-errors.ErrCLINotFound
-errors.ErrInvalidConfig
-errors.ErrNotFound
-errors.ErrUnauthorized
-errors.ErrInvalidInput
-errors.ErrTimeout
-errors.ErrCLIExecution
-
-// Custom error types
-errors.NewCLIError(command, args, stderr, err)
-errors.NewValidationError(field, message)
-errors.NewNotFoundError(resource, id)
-```
 
 ## Support
 

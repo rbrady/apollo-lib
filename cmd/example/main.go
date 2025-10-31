@@ -13,46 +13,46 @@ import (
 func main() {
 	ctx := context.Background()
 
-	// Create Apollo client - this is the only entrypoint needed!
-	client := apollo.NewClient()
-
 	// Example 1: Get version
 	fmt.Println("=== Example 1: Get Version ===")
-	if err := exampleGetVersion(ctx, client); err != nil {
+	if err := exampleGetVersion(ctx); err != nil {
 		log.Printf("Error getting version: %v\n", err)
 	}
 	fmt.Println()
 
 	// Example 2: Configure Apollo CLI
 	fmt.Println("=== Example 2: Configure Apollo CLI ===")
-	if err := exampleConfigure(ctx, client); err != nil {
+	if err := exampleConfigure(ctx); err != nil {
 		log.Printf("Error configuring: %v\n", err)
 	}
 	fmt.Println()
 
 	// Example 3: List environments (requires valid configuration)
 	fmt.Println("=== Example 3: List Environments ===")
-	if err := exampleListEnvironments(ctx, client); err != nil {
+	if err := exampleListEnvironments(ctx); err != nil {
 		log.Printf("Error listing environments: %v\n", err)
 	}
 	fmt.Println()
 
 	// Example 4: Get a specific environment (requires valid configuration)
 	fmt.Println("=== Example 4: Get Environment ===")
-	if err := exampleGetEnvironment(ctx, client); err != nil {
+	if err := exampleGetEnvironment(ctx); err != nil {
 		log.Printf("Error getting environment: %v\n", err)
 	}
 	fmt.Println()
 
 	// Example 5: Create an environment (requires valid configuration)
 	fmt.Println("=== Example 5: Create Environment ===")
-	if err := exampleCreateEnvironment(ctx, client); err != nil {
+	if err := exampleCreateEnvironment(ctx); err != nil {
 		log.Printf("Error creating environment: %v\n", err)
 	}
 }
 
-func exampleGetVersion(ctx context.Context, client *apollo.Client) error {
-	versionInfo, err := client.Version.GetVersion(ctx)
+func exampleGetVersion(ctx context.Context) error {
+	// Services are the entrypoint - create them directly
+	versionSvc := apollo.NewVersionService()
+
+	versionInfo, err := versionSvc.GetVersion(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get version: %w", err)
 	}
@@ -68,9 +68,12 @@ func exampleGetVersion(ctx context.Context, client *apollo.Client) error {
 	return nil
 }
 
-func exampleConfigure(ctx context.Context, client *apollo.Client) error {
+func exampleConfigure(ctx context.Context) error {
+	// Create the service
+	configureSvc := apollo.NewConfigureService()
+
 	// Check if configuration already exists
-	existingConfig, err := client.Configure.GetConfig(ctx)
+	existingConfig, err := configureSvc.GetConfig(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get config: %w", err)
 	}
@@ -98,7 +101,7 @@ func exampleConfigure(ctx context.Context, client *apollo.Client) error {
 		ClientSecret: clientSecret,
 	}
 
-	if err := client.Configure.Configure(ctx, req); err != nil {
+	if err := configureSvc.Configure(ctx, req); err != nil {
 		return fmt.Errorf("failed to configure: %w", err)
 	}
 
@@ -106,15 +109,18 @@ func exampleConfigure(ctx context.Context, client *apollo.Client) error {
 	return nil
 }
 
-func exampleListEnvironments(ctx context.Context, client *apollo.Client) error {
+func exampleListEnvironments(ctx context.Context) error {
 	spaceID := os.Getenv("APOLLO_SPACE_ID")
 	if spaceID == "" {
 		fmt.Println("Set APOLLO_SPACE_ID environment variable to list environments")
 		return nil
 	}
 
-	// Option 1: Use default configuration from config file
-	environments, err := client.Environment.ListEnvironments(ctx, spaceID)
+	// Create the service
+	envSvc := apollo.NewEnvironmentService()
+
+	// Use the service
+	environments, err := envSvc.ListEnvironments(ctx, spaceID)
 	if err != nil {
 		return fmt.Errorf("failed to list environments: %w", err)
 	}
@@ -128,14 +134,17 @@ func exampleListEnvironments(ctx context.Context, client *apollo.Client) error {
 	return nil
 }
 
-func exampleGetEnvironment(ctx context.Context, client *apollo.Client) error {
+func exampleGetEnvironment(ctx context.Context) error {
 	envID := os.Getenv("APOLLO_ENV_ID")
 	if envID == "" {
 		fmt.Println("Set APOLLO_ENV_ID environment variable to get environment details")
 		return nil
 	}
 
-	env, err := client.Environment.GetEnvironment(ctx, envID)
+	// Create the service
+	envSvc := apollo.NewEnvironmentService()
+
+	env, err := envSvc.GetEnvironment(ctx, envID)
 	if err != nil {
 		return fmt.Errorf("failed to get environment: %w", err)
 	}
@@ -147,7 +156,7 @@ func exampleGetEnvironment(ctx context.Context, client *apollo.Client) error {
 	return nil
 }
 
-func exampleCreateEnvironment(ctx context.Context, client *apollo.Client) error {
+func exampleCreateEnvironment(ctx context.Context) error {
 	spaceID := os.Getenv("APOLLO_SPACE_ID")
 	envName := os.Getenv("APOLLO_NEW_ENV_NAME")
 
@@ -162,9 +171,13 @@ func exampleCreateEnvironment(ctx context.Context, client *apollo.Client) error 
 		SpaceID:     spaceID,
 	}
 
-	// Option 2: Pass explicit options (overrides config file)
-	env, err := client.Environment.CreateEnvironment(ctx, req,
+	// Create the service - can pass options for custom CLI path, etc.
+	envSvc := apollo.NewEnvironmentService()
+
+	// Pass execute options for this specific call
+	env, err := envSvc.CreateEnvironment(ctx, req,
 		apollo.WithOutput("json"),
+		apollo.WithDebug(true),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to create environment: %w", err)

@@ -1,7 +1,6 @@
 package apollo
 
 import (
-	"github.com/grafana/apollo-lib/internal/application/services"
 	"github.com/grafana/apollo-lib/internal/domain/environment"
 	"github.com/grafana/apollo-lib/internal/ports"
 )
@@ -16,12 +15,6 @@ type (
 	EnvironmentFilters       = environment.EnvironmentFilters
 )
 
-// Service types
-type (
-	VersionInfo      = services.VersionInfo
-	ConfigureRequest = services.ConfigureRequest
-)
-
 // Config types
 type (
 	Config = ports.Config
@@ -33,7 +26,7 @@ type (
 	ExecuteOptions = ports.ExecuteOptions
 )
 
-// Expose option builders
+// Expose execute option builders for per-call configuration overrides
 var (
 	WithApolloURL          = ports.WithApolloURL
 	WithToken              = ports.WithToken
