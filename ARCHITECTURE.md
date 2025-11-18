@@ -1,6 +1,6 @@
 # Application Architecture (Go)
 
-This project uses a **CQRS-inspired** architecture with **services** as entrypoints, **ports** as Go interfaces, and **adapters** as concrete implementations. **Handlers** (commands/queries) are introduced only when a use case outgrows a small service method.
+This project uses a **ports-and-adapters (hexagonal)** architecture designed as a **library-first codebase** where consumer usability drives API design. **Services** expose clean, testable APIs; **ports** (Go interfaces) enable dependency injection and testing without infrastructure; **adapters** provide concrete implementations. This architecture prioritizes **explicit boundaries** and **minimal code** over patterns for their own sake—handlers (commands/queries) are introduced only when complexity justifies the abstraction, keeping the codebase maintainable and focused.
 
 ---
 
